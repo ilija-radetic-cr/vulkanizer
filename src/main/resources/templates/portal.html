@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="sr-Latn" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Moj portal · Vulkanizer</title><link rel="stylesheet" th:href="@{/style.css}"><script defer th:src="@{/app.js}"></script></head>
+<body><header><a class="brand" th:href="@{/portal}">Vulkanizer · Moj portal</a><form method="post" th:action="@{/logout}"><button class="quiet">Odjava</button></form></header>
+<main><h1>Moji termini i gume</h1>
+<p th:if="${bookingNotice}" th:text="${bookingNotice}" role="status"></p>
+<section id="zakazivanje"><h2>Zakažite termin</h2>
+<p class="alert" th:if="${bookingError}" th:text="${bookingError}" role="alert"></p>
+<form method="get" th:action="@{/portal#zakazivanje}" data-portal-search>
+<div class="form-grid">
+<label>Usluga<select name="service" required><option value="">Izaberite uslugu</option>
+<option th:each="s : ${services}" th:value="${s.id}" th:attr="data-per-unit=${s.per_unit}" th:selected="${s.id==booking.service}" th:text="${s.name+' · '+s.minutes+(s.per_unit ? ' min po jedinici' : ' min po poseti')+' · '+s.unit}"></option></select></label>
+<label>Količina <small>Prema jedinici usluge, npr. 4 pojedinačne gume ili 1 komplet.</small>
+<input type="number" name="quantity" min="1" max="480" step="1" th:value="${booking.quantity}" required></label>
+<label>Prikaži sedam dana od<input type="date" name="from" th:min="${today}" th:value="${from}" required></label>
+<label>Vozilo<select name="vehicle"><option value="">Bez vozila</option>
+<option th:each="v : ${vehicles}" th:value="${v.id}" th:selected="${v.id==booking.vehicle}" th:text="${v.registration+' · '+v.description}"></option></select></label>
+<label>Komplet iz hotela<select name="set"><option value="">Bez kompleta</option>
+<option th:each="s : ${sets}" th:if="${s.bookable}" th:value="${s.id}" th:selected="${s.id==booking.set}" th:attr="data-vehicle=${s.vehicle_id}" th:text="${s.label+(s.registration==null ? '' : ' · '+s.registration)}"></option></select></label>
+</div><button>Prikaži slobodne termine</button></form>
+<div th:if="${offer!=null}" data-portal-offer>
+<h3 th:text="${offer.description+' · '+offer.minutes+' min'}"></h3>
+<span th:each="v : ${vehicles}" th:if="${v.id==booking.vehicle}" th:text="${v.registration}"></span>
+<span th:each="s : ${sets}" th:if="${s.id==booking.set}" th:text="${s.label}"></span>
+<p th:if="${offer.days.isEmpty()}">U izabranih sedam dana nema slobodnog termina za ovu uslugu. Izaberite drugi period.</p>
+<form th:unless="${offer.days.isEmpty()}" method="post" th:action="@{/portal/appointments}">
+<input type="hidden" name="service" th:value="${booking.service}"><input type="hidden" name="quantity" th:value="${booking.quantity}">
+<input type="hidden" name="from" th:value="${from}"><input type="hidden" name="minutes" th:value="${offer.minutes}">
+<input type="hidden" name="vehicle" th:value="${booking.vehicle}"><input type="hidden" name="set" th:value="${booking.set}">
+<input type="hidden" name="requestKey" th:value="${bookingKey}">
+<label data-portal-day hidden>Dan<select></select></label>
+<label>Slobodni termini<select name="start" required><option value="">Izaberite dan i vreme</option>
+<optgroup th:each="day : ${offer.days}" th:label="${#temporals.format(day.key,'dd.MM.yyyy.')}">
+<option th:each="time : ${day.value}" th:value="${time}" th:text="${#temporals.format(time,'dd.MM. · HH:mm')}"></option></optgroup>
+</select></label><label>Napomena za prijem (opciono)<input name="note" maxlength="500" th:value="${booking.note}"></label>
+<button>Rezerviši termin</button></form></div></section>
+<section th:unless="${#lists.isEmpty(requests)}"><h2>Moji raniji zahtevi</h2><article th:each="r : ${requests}"><strong th:text="${r.description}"></strong><span th:text="${' · '+(r.status == 'ACCEPTED' ? @ui.date(r.confirmed_start)+' · '+@ui.label(r.appointment_status) : r.preferred_start+' · '+(r.status == 'PENDING' ? 'Čeka obradu' : r.status == 'DECLINED' ? 'Zahtev odbijen' : 'Zahtev povučen'))}"></span><p th:if="${!#strings.isEmpty(r.note)}" th:text="${r.note}"></p><form th:if="${r.status == 'PENDING'}" method="post" th:action="@{/portal/requests/{id}/cancel(id=${r.id})}"><button class="secondary">Povuci zahtev</button></form></article></section>
+<section><h2>Moji termini</h2><p th:if="${#lists.isEmpty(appointments)}">Nemate termina.</p>
+<article th:each="a : ${appointments}"><strong th:text="${@ui.date(a.starts_at)+' – '+@ui.time(a.ends_at)}"></strong>
+<span th:text="${a.description+' · '+@ui.label(a.status)}"></span>
+<form th:if="${a.can_cancel}" method="post" th:action="@{/portal/appointments/{id}/cancel(id=${a.id})}" data-confirm="Otkazati ovaj termin?">
+<input type="hidden" name="version" th:value="${a.version}"><button class="secondary">Otkaži termin</button></form></article></section>
+<section><h2>Moji kompleti</h2><p th:if="${#lists.isEmpty(sets)}">Nemate registrovanih kompleta.</p><p th:each="s : ${sets}" th:text="${s.label+' · '+s.quantity+' kom · '+s.season+' · '+@ui.label(s.state)+(s.due_date != null ? ' · rok '+s.due_date : '')}"></p></section>
+<section><h2>Posete</h2><p th:if="${#lists.isEmpty(orders)}">Nemate zabeleženih poseta.</p><p th:each="o : ${orders}"><a th:href="@{/portal/orders/{id}(id=${o.id})}" th:text="${o.subject}"></a><span th:text="${' · '+@ui.label(o.status)+' · '+@ui.date(o.arrived_at)}"></span></p></section>
+</main></body></html>

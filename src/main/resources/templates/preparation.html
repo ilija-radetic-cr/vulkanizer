@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="sr-Latn" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Priprema kompleta · Vulkanizer</title>
+  <link rel="stylesheet" th:href="@{/style.css}"><script defer th:src="@{/app.js}"></script>
+</head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main>
+<a th:href="@{/schedule}">← Raspored</a><h1>Priprema kompleta</h1>
+<form class="search" method="get" th:action="@{/storage/preparation}"><label>Dan dolaska<input type="date" name="date" th:value="${date}" required></label><button class="secondary">Prikaži</button></form>
+<p th:if="${#lists.isEmpty(preparations)}">Za izabrani dan nema zakazanih kompleta za pripremu.</p>
+<section th:unless="${#lists.isEmpty(preparations)}"><article class="prep-row" th:each="p : ${preparations}">
+  <div><strong th:text="${p.label+' · '+p.location}"></strong><small th:text="${@ui.date(p.starts_at)+' · '+p.quantity+' kom · '+p.season}"></small><small th:text="${p.registration}"></small></div>
+  <span class="prepared" th:if="${p.prepared}" th:text="${'Pripremio/la '+p.prepared_by+' · '+@ui.date(p.prepared_at)}"></span>
+  <form th:if="${!p.prepared and (reception or p.mechanic==user)}" method="post" th:action="@{/storage/preparation/{id}(id=${p.id})}">
+    <input type="hidden" name="date" th:value="${date}"><input type="hidden" name="version" th:value="${p.version}">
+    <input type="hidden" name="setVersion" th:value="${p.set_version}"><button>Potvrdi pripremu</button>
+  </form><span th:if="${!p.prepared and !reception and p.mechanic!=user}">Čeka pripremu</span>
+</article></section>
+</main>
+</body>
+</html>

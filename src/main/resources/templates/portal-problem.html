@@ -1,0 +1,3 @@
+<!doctype html>
+<html lang="sr-Latn" xmlns:th="http://www.thymeleaf.org"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zahtev nije potvrđen · Vulkanizer</title><link rel="stylesheet" th:href="@{/style.css}"></head>
+<body><header><a class="brand" th:href="@{/portal}">Vulkanizer · Moj portal</a><form method="post" th:action="@{/logout}"><button class="quiet">Odjava</button></form></header><main><h1>Zahtev nije potvrđen</h1><p class="alert" th:text="${message}"></p><a class="button" th:href="@{/portal}">Nazad na portal</a></main></body></html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="sr-Latn" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roba i lager · Vulkanizer</title><link rel="stylesheet" th:href="@{/style.css}"><script defer th:src="@{/app.js}"></script></head>
+<body><header th:replace="~{fragments :: header}"></header><main>
+<h1>Roba i lager</h1>
+<p th:if="${visit!=null}"><a th:href="@{/orders/{id}(id=${visit.id})}" th:text="${'Nalog #'+visit.id+' · '+visit.subject}"></a></p>
+<section>
+<form method="get" th:action="@{/stock}" class="search">
+<input th:if="${visit!=null}" type="hidden" name="order" th:value="${visit.id}">
+<label>Šifra, dimenzija ili naziv<input name="q" th:value="${q}"></label>
+<label class="check"><input type="checkbox" name="low" value="true" th:checked="${low}">Za dopunu</label><button>Prikaži</button></form>
+<p th:if="${#lists.isEmpty(products)}">Nema artikala za ovaj izbor.</p>
+<div class="table-wrap" th:unless="${#lists.isEmpty(products)}"><table><thead><tr><th>Artikal</th><th>Na stanju</th><th>Rezervisano</th><th>Slobodno</th><th>Naručeno</th><th>Cena po komadu</th><th th:if="${visit!=null}">Rezervacija za nalog</th></tr></thead>
+<tbody><tr th:each="p : ${products}"><td><a th:href="@{/stock(product=${p.id},order=${visit?.id},q=${q},low=${low},page=${page})}" th:text="${p.sku+' · '+p.name}"></a></td>
+<td th:text="${p.on_hand}"></td><td th:text="${p.reserved}"></td><td><strong th:text="${p.available}"></strong><small th:if="${p.available<=p.minimum}">Za dopunu</small></td><td th:text="${p.incoming}"></td><td th:text="${p.price+' RSD'}"></td>
+<td th:if="${visit!=null}"><form th:if="${p.available>0}" method="post" th:action="@{/orders/{id}/stock/reserve(id=${visit.id})}">
+<input type="hidden" name="version" th:value="${visit.version}"><input type="hidden" name="productVersion" th:value="${p.version}">
+<input type="hidden" name="product" th:value="${p.id}"><label>Komada<input required type="number" name="quantity" min="1" th:max="${p.available}" value="1"></label><button>Rezerviši</button></form></td>
+</tr></tbody></table></div>
+<div class="toolbar"><a th:if="${page>0}" th:href="@{/stock(q=${q},low=${low},order=${visit?.id},page=${page-1})}">Prethodna</a>
+<a th:if="${more}" th:href="@{/stock(q=${q},low=${low},order=${visit?.id},page=${page+1})}">Sledeća</a></div></section>
+<section th:if="${product!=null}"><h2 th:text="${product.sku+' · '+product.name}"></h2>
+<p th:text="${'Na stanju '+product.on_hand+' kom, rezervisano '+product.reserved+' kom, minimum '+product.minimum+' kom.'}"></p>
+<p th:each="r : ${reservations}"><a th:href="@{/orders/{id}(id=${r.order_id})}" th:text="${'Nalog #'+r.order_id+' · '+r.subject+' · '+r.quantity+' kom'}"></a></p>
+<h3>Isporuke dobavljača</h3>
+<article th:each="p : ${purchases}"><strong th:text="${p.supplier+' · '+p.reference+' · očekuje se '+p.expected}"></strong>
+<p th:text="${'Naručeno '+p.quantity+' kom, preostalo za prijem '+p.remaining+' kom.'}"></p>
+<form method="post" th:action="@{/stock/{id}/movement(id=${product.id})}" data-confirm="Potvrdite fizički primljenu količinu.">
+<input type="hidden" name="requestKey" th:value="${@ui.uuid()}"><input type="hidden" name="purchase" th:value="${p.id}"><input type="hidden" name="kind" value="RECEIPT">
+<div class="form-grid"><label>Primljeno komada<input type="number" min="1" th:max="${p.remaining}" name="quantity" required></label><label>Otpremnica<input name="reason" maxlength="250" required></label></div><button>Primi po porudžbini</button></form>
+<details><summary>Otkaži preostalu isporuku</summary><form method="post" th:action="@{/stock/{id}/purchases/{p}/close(id=${product.id},p=${p.id})}">
+<input type="hidden" name="remaining" th:value="${p.remaining}"><label>Razlog<input name="reason" maxlength="250" required></label><button>Otkaži ostatak</button></form></details></article>
+<details><summary>Evidentiraj porudžbinu dobavljaču</summary><form method="post" th:action="@{/stock/{id}/purchases(id=${product.id})}">
+<input type="hidden" name="requestKey" th:value="${@ui.uuid()}"><div class="form-grid">
+<label>Dobavljač<input name="supplier" maxlength="120" required></label><label>Broj porudžbine ili dogovor<input name="reference" maxlength="120" required></label>
+<label>Očekivana isporuka<input type="date" name="expected" required></label><label>Naručeno komada<input type="number" min="1" name="quantity" required></label></div>
+<button>Zabeleži naručenu robu</button></form></details>
+<h3>Direktan prijem i popis</h3>
+<form method="post" th:action="@{/stock/{id}/movement(id=${product.id})}" data-confirm="Potvrdite stvarno kretanje robe.">
+<input type="hidden" name="requestKey" th:value="${@ui.uuid()}"><div class="form-grid">
+<label>Promena<select name="kind"><option value="RECEIPT">Prijem bez prethodne porudžbine</option><option th:if="${owner}" value="ADJUST">Popisna razlika (+ ili −)</option></select></label>
+<label>Promena u komadima<input type="number" step="1" name="quantity" required></label><label>Otpremnica dobavljača ili razlog korekcije<input name="reason" maxlength="250" required></label></div><button>Evidentiraj kretanje</button></form>
+<details th:if="${owner}"><summary>Promeni cenu ili minimum</summary><form method="post" th:action="@{/stock/{id}/price(id=${product.id})}">
+<input type="hidden" name="version" th:value="${product.version}"><label>Prodajna cena RSD<input type="number" min="0" step="0.01" name="price" th:value="${product.price}" required></label>
+<label>Minimalna zaliha<input type="number" min="0" name="minimum" th:value="${product.minimum}" required></label><button>Sačuvaj</button></form></details>
+<h3>Poslednja kretanja</h3><div class="table-wrap"><table><thead><tr><th>Vreme</th><th>Promena</th><th>Komada</th><th>Nalog</th><th>Dokument ili razlog</th><th>Zaposleni</th></tr></thead>
+<tbody><tr th:each="m : ${history}"><td th:text="${@ui.date(m.created_at)}"></td><td th:text="${@ui.label(m.kind)}"></td><td th:text="${m.quantity}"></td><td><a th:if="${m.order_id!=null}" th:href="@{/orders/{id}(id=${m.order_id})}" th:text="${'#'+m.order_id}"></a></td><td><span th:text="${m.reason}"></span><small th:if="${m.purchase_id!=null}" th:text="${m.supplier+' · '+m.reference}"></small></td><td th:text="${m.actor}"></td></tr></tbody></table></div></section>
+<details class="panel" th:if="${owner}"><summary>Novi artikal</summary><form method="post" th:action="@{/stock/products}"><div class="form-grid">
+<label>Šifra<input name="sku" required maxlength="40"></label><label>Naziv, dimenzija i specifikacija<input name="name" required maxlength="140"></label>
+<label>Prodajna cena RSD<input type="number" min="0" step="0.01" name="price" required></label><label>Minimalna zaliha u komadima<input type="number" min="0" name="minimum" value="0" required></label></div><button>Otvori artikal</button></form></details>
+</main></body></html>

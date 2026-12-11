@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="sr-Latn" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Koga danas pozvati · Vulkanizer</title>
+  <link rel="stylesheet" th:href="@{/style.css}"><script defer th:src="@{/app.js}"></script>
+</head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main>
+<a th:href="@{/storage}">← Hotel za gume</a><h1>Koga danas pozvati</h1>
+<p class="muted">Kompleti bez rezervacije kojima čuvanje ističe u narednih 14 dana ili je već isteklo.</p>
+<p th:if="${#lists.isEmpty(calls)}">Za danas nema poziva.</p>
+<section th:each="c : ${calls}">
+  <div class="section-heading"><h2 th:text="${c.name}"></h2><a class="button" th:href="@{/schedule/booking(period=${c.period_id})}">Zakaži zamenu</a></div>
+  <p><a th:href="@{/storage/{id}(id=${c.set_id})}" th:text="${c.label}"></a> <span th:text="${c.registration}"></span> · Rok <time th:text="${c.due_date}"></time></p>
+  <p><a th:if="${!#strings.isEmpty(c.phone)}" th:href="${'tel:'+c.phone}" th:text="${c.phone}"></a> <span th:text="${c.email}"></span></p>
+  <p th:if="${c.created_at!=null}" th:text="${'Poslednji kontakt '+@ui.date(c.created_at)+' · '+c.actor+' · '+c.note}"></p>
+  <details><summary>Ponovni poziv</summary><form method="post" th:action="@{/storage/calls/{id}/callback(id=${c.period_id})}">
+    <input type="hidden" name="lastContact" th:value="${c.last_id}">
+    <label>Pozvati ponovo<input name="next" type="date" required th:min="${tomorrow}" th:value="${tomorrow}"></label>
+    <label>Ishod razgovora<input name="note" maxlength="500" required></label><button>Sačuvaj dogovor</button>
+  </form></details>
+  <details><summary>Ne pozivati za ovaj period</summary><form method="post" th:action="@{/storage/calls/{id}/stop(id=${c.period_id})}">
+    <input type="hidden" name="lastContact" th:value="${c.last_id}"><label>Razlog<input name="reason" maxlength="500" required></label><button>Sačuvaj odluku</button>
+  </form></details>
+  <details><summary>Produži čuvanje</summary><form method="post" th:action="@{/storage/calls/{id}/renew(id=${c.period_id})}">
+    <input type="hidden" name="lastContact" th:value="${c.last_id}"><input type="hidden" name="requestKey" th:value="${@ui.uuid()}">
+    <div class="form-grid"><label>Novi rok<input type="date" name="due" required></label>
+    <label>Dogovorena cena RSD<input type="number" name="price" min="0" step="0.01" th:value="${price}" required></label></div>
+    <label>Dogovor sa kupcem<input name="note" maxlength="500" required></label><button>Produži i otvori nalog</button>
+  </form></details>
+</section>
+</main>
+</body>
+</html>

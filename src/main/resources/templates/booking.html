@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="sr-Latn" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Zakazivanje · Vulkanizer</title>
+  <link rel="stylesheet" th:href="@{/style.css}"><script defer th:src="@{/app.js}"></script>
+</head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main>
+<a th:href="@{/schedule(date=${date})}">← Raspored</a>
+<h1 th:text="${edit==null ? 'Novi termin' : 'Pomeranje termina'}"></h1>
+<p th:if="${source!=null}" th:text="${source.name+' · '+source.label}"></p>
+<section>
+<h2>Pronađi slobodan termin</h2>
+<form method="get" th:action="@{/schedule/booking}">
+  <input th:if="${edit!=null}" type="hidden" name="edit" th:value="${edit.id}">
+  <input th:if="${source!=null}" type="hidden" name="period" th:value="${source.period_id}">
+  <div class="form-grid">
+    <label>Usluga<select name="service"><option value="">Po dogovoru</option><option th:each="x : ${services}" th:value="${x.id}" th:selected="${x.id==selectedService}" th:text="${x.name+' · '+x.minutes+' min / '+x.unit}"></option></select></label>
+    <label>Količina<input type="number" name="quantity" min="0.01" max="480" step="0.01" th:value="${quantity}"></label>
+    <label>Od datuma<input name="date" type="date" th:value="${date}" required></label>
+    <label>Ukupno minuta<input type="number" name="minutes" min="1" max="480" placeholder="Prema usluzi" th:value="${param.minutes==null ? null : minutes}"></label>
+  </div><button class="secondary">Pronađi termine</button>
+</form></section>
+<section><h2>Dogovor sa kupcem</h2>
+<form method="post" th:action="@{/schedule/save}" data-dirty="true" data-booking>
+  <input type="hidden" name="id" th:value="${edit?.id}"><input type="hidden" name="version" th:value="${edit?.version}">
+  <input type="hidden" name="minutes" th:value="${minutes}">
+  <input type="hidden" name="bayRequired" th:value="${bayRequired}">
+  <th:block th:if="${source!=null}"><input type="hidden" name="period" th:value="${source.period_id}"><input type="hidden" name="lastContact" th:value="${source.last_id}"></th:block>
+  <fieldset><legend th:text="${'Početak termina · '+minutes+' min'}"></legend>
+    <p th:if="${#lists.isEmpty(slots)}">U izabranih sedam dana nema predloga. Promenite datum ili unesite termin ručno.</p>
+    <label class="check" th:each="x,stat : ${slots}"><input type="radio" name="slot" th:value="${@ui.local(x.starts_at)+'|'+(x.bay_id == null ? '' : x.bay_id)+'|'+x.mechanic_id}" th:checked="${stat.first and edit==null}">
+      <span th:text="${@ui.date(x.starts_at)+' · '+x.bay_name+' · '+x.mechanic_name}"></span></label>
+    <label class="check"><input type="radio" name="slot" value="" th:checked="${#lists.isEmpty(slots) or edit!=null}">Ručno izaberi vreme i resurse</label>
+    <div class="form-grid" data-manual>
+      <label>Početak<input type="datetime-local" name="start" th:value="${edit==null ? '' : @ui.local(edit.starts_at)}"></label>
+      <label th:if="${bayRequired}">Radno mesto<select name="bay"><option value="">Izaberite…</option><option th:each="x : ${bays}" th:value="${x.id}" th:selected="${edit?.bay_id==x.id}" th:text="${x.name}"></option></select></label>
+      <label>Majstor<select name="mechanic"><option value="">Izaberite…</option><option th:each="x : ${mechanics}" th:value="${x.id}" th:selected="${edit?.mechanic_id==x.id}" th:text="${x.display_name}"></option></select></label>
+    </div>
+  </fieldset>
+  <div class="form-grid" th:if="${source==null}">
+    <label>Kupac<select name="customer" required><option value="">Izaberite…</option><option th:each="x : ${customers}" th:value="${x.id}" th:selected="${edit?.customer_id==x.id}" th:text="${x.name}"></option></select></label>
+    <label>Vozilo<select name="vehicle"><option value="">—</option><option th:each="x : ${vehicles}" th:value="${x.id}" th:attr="data-customer=${x.customer_id}" th:selected="${edit?.vehicle_id==x.id}" th:text="${x.registration}"></option></select></label>
+    <label>Komplet za pripremu<select name="set"><option value="">—</option><option th:each="x : ${sets}" th:value="${x.id}" th:attr="data-customer=${x.customer_id},data-vehicle=${x.vehicle_id}" th:selected="${edit?.set_id==x.id}" th:text="${x.label+(x.registration==null ? '' : ' · '+x.registration)}"></option></select></label>
+    <label>Kanal<select name="channel"><option th:selected="${edit?.channel=='Poziv'}">Poziv</option><option th:selected="${edit?.channel=='Poruka'}">Poruka</option><option th:selected="${edit?.channel=='Lično'}">Lično</option></select></label>
+  </div>
+  <label>Dogovorene usluge<input name="description" required maxlength="250" th:value="${description}"></label>
+  <label>Napomena<input name="note" th:value="${edit?.note}"></label>
+  <button>Potvrdi termin</button>
+</form></section>
+</main>
+</body>
+</html>

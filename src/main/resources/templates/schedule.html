@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="sr-Latn" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Raspored · Vulkanizer</title>
+  <link rel="stylesheet" th:href="@{/style.css}"><script defer th:src="@{/app.js}"></script>
+</head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main>
+<div class="section-heading"><h1>Raspored</h1><a class="button" th:if="${reception}" th:href="@{/schedule/booking(date=${date})}">Novi termin</a></div>
+<form class="search" method="get" th:action="@{/schedule}">
+<label>Početak sedmodnevnog pregleda<input type="date" name="date" th:value="${date}" required></label><button class="secondary">Prikaži</button></form>
+<section><div class="section-heading"><h2>Termini</h2><a th:href="@{/storage/preparation}">Priprema kompleta</a></div>
+<div th:replace="~{fragments :: appointmentTable}"></div></section>
+<details class="panel" th:if="${owner or !#lists.isEmpty(blocks)}"><summary>Neraspoloživost mesta i majstora</summary><article th:each="b : ${blocks}"><strong th:text="${b.reason}"></strong><p th:text="${@ui.date(b.starts_at)+' — '+@ui.date(b.ends_at)}"></p><small th:text="${b.bay_name}"></small><small th:text="${b.display_name}"></small><form th:if="${owner}" method="post" th:action="@{/schedule/unblock}"><input type="hidden" name="id" th:value="${b.id}"><button class="quiet">Ukloni blokadu</button></form></article><div th:if="${owner}"><details><summary>Blokiraj vreme za pauzu, odsustvo ili opremu</summary><form method="post" th:action="@{/schedule/block}" ><label>Mesto<select name="bay" ><option value="">—</option><option th:each="x : ${bays}" th:value="${x.id}" th:text="${x.name}"></option></select></label><label>Majstor<select name="mechanic" ><option value="">—</option><option th:each="x : ${mechanics}" th:value="${x.id}" th:text="${x.display_name}"></option></select></label><label>Od<input name="from" type="datetime-local" required ></label><label>Do<input name="to" type="datetime-local" required ></label><label>Razlog<input name="reason" type="text" required ></label><button>Blokiraj</button></form></details></div></details>
+</main>
+</body>
+</html>

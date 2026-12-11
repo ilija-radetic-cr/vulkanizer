@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="sr-Latn" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Danas · Vulkanizer</title>
+  <link rel="stylesheet" th:href="@{/style.css}"><script defer th:src="@{/app.js}"></script>
+</head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main>
+<div class="section-heading"><h1>Danas</h1>
+  <a th:if="${reception}" class="button" th:href="@{/orders/new}">Primi bez termina</a>
+</div>
+<section th:unless="${reception}">
+  <h2>Moji dodeljeni poslovi</h2>
+  <div th:if="${!#lists.isEmpty(myOrders)}" th:insert="~{fragments :: orderTable(orders=${myOrders})}"></div>
+  <p th:if="${#lists.isEmpty(myOrders)}">Trenutno nemate dodeljenih poslova.</p>
+</section>
+<section>
+  <div class="section-heading"><h2>Sledeći dolasci</h2>
+    <a th:href="@{/schedule}">Ceo raspored</a></div>
+  <article class="arrival" th:each="a : ${appointments}">
+    <time th:text="${@ui.time(a.starts_at)}"></time>
+    <div><strong th:text="${a.customer_name}"></strong><small th:if="${a.registration!=null}" th:text="${a.registration}"></small><small th:text="${a.description}"></small>
+      <small th:if="${a.set_label!=null}" th:text="${a.set_label+' · '+a.location_name+(a.prepared ? ' · pripremljen' : '')}"></small></div>
+    <form th:if="${reception}" method="post" th:action="@{/orders/create}">
+      <input type="hidden" name="requestKey" th:value="${@ui.uuid()}"><input type="hidden" name="appointment" th:value="${a.id}">
+      <input type="hidden" name="version" th:value="${a.version}"><button class="secondary">Stigao</button>
+    </form>
+  </article>
+  <p th:if="${#lists.isEmpty(appointments)}">Nema više zakazanih dolazaka za danas.</p>
+</section>
+<details class="panel" th:if="${reception and !#lists.isEmpty(lateAppointments)}">
+  <summary th:text="${'Prošao početak termina, dolazak nije evidentiran ('+#lists.size(lateAppointments)+')'}"></summary>
+  <div th:replace="~{fragments :: appointmentTable(appointments=${lateAppointments})}"></div>
+</details>
+<section th:if="${reception and !#lists.isEmpty(shopFloor)}"><h2>Poslovi u radionici</h2>
+<div class="table-wrap"><table><thead><tr><th>Vozilo / posao</th><th>Majstor</th><th>Stanje</th><th>Zauzeto mesto</th></tr></thead>
+<tbody><tr th:each="w : ${shopFloor}"><td><a th:href="@{/orders/{id}(id=${w.id})}" th:text="${w.subject}"></a></td><td th:text="${w.display_name}"></td><td th:text="${@ui.label(w.status)+(w.status=='PAUSED' and w.pause_reason!=null ? ' · '+w.pause_reason : '')}"></td><td th:text="${w.occupies_bay ? w.bay_name : '—'}"></td></tr></tbody></table></div>
+</section>
+<div th:if="${reception}" class="queue-list">
+  <th:block th:if="${owner}"><div th:replace="~{fragments :: queue('Korekcije za vlasnika',${ownerRevisions})}"></div></th:block>
+  <div th:replace="~{fragments :: queue('Čeka odluku kupca',${needsApproval})}"></div>
+  <div th:replace="~{fragments :: queue('Spremno za obračun i predaju',${readyOrders})}"></div>
+  <div th:replace="~{fragments :: queue('Priprema za radionicu',${unassignedOrders})}"></div>
+  <div th:replace="~{fragments :: queue('Skladišne posete',${storageVisits})}"></div>
+</div>
+<div class="toolbar">
+  <a th:href="@{/orders(open=true)}">Svi otvoreni nalozi</a>
+  <a th:if="${reception}" th:href="@{/schedule/booking}">Zakaži dolazak</a>
+  <a th:if="${reception}" th:href="@{/storage/calls}">Koga danas pozvati</a>
+  <a th:href="@{/storage/preparation}">Priprema kompleta</a>
+</div>
+</main>
+</body>
+</html>

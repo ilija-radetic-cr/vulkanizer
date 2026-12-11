@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="sr-Latn" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zahtevi kupaca · Vulkanizer</title><link rel="stylesheet" th:href="@{/style.css}"></head>
+<body><header th:replace="~{fragments :: header}"></header><main><h1>Zahtevi kupaca</h1>
+<p th:if="${#lists.isEmpty(requests)}">Nema zahteva koji čekaju obradu.</p>
+<section th:each="r : ${requests}"><h2 th:text="${r.name}"></h2><p th:text="${r.description+' · željeno '+r.preferred_start}"></p><p th:text="${r.phone+' '+r.email+' '+(r.registration == null ? '' : r.registration)+' '+(r.label == null ? '' : r.label)}"></p>
+<form method="post" th:action="@{/portal-requests/accept}"><input type="hidden" name="id" th:value="${r.id}"><div class="form-grid"><label>Potvrđeni početak<input type="datetime-local" name="start" required></label><label>Trajanje u minutima<input type="number" name="minutes" value="30" min="1" max="480" required></label>
+<label>Radno mesto<select name="bay"><option value="">Bez radnog mesta</option><option th:each="b : ${bays}" th:value="${b.id}" th:text="${b.name}"></option></select></label><label>Majstor<select name="mechanic" required><option th:each="m : ${mechanics}" th:value="${m.id}" th:text="${m.display_name}"></option></select></label></div><button>Potvrdi termin</button></form>
+<form method="post" th:action="@{/portal-requests/decline}"><input type="hidden" name="id" th:value="${r.id}"><label>Poruka kupcu<input name="note" maxlength="1000" required></label><button class="secondary">Odbij zahtev</button></form></section></main></body></html>

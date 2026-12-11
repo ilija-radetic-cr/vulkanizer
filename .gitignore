@@ -1,0 +1,6 @@
+target/
+.env
+.idea/
+*.iml
+backups/
+.DS_Store

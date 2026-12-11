@@ -1,0 +1,129 @@
+<!doctype html><html lang="sr-Latn" xmlns:th="http://www.thymeleaf.org"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Radni nalog · Vulkanizer</title><link rel="stylesheet" th:href="@{/style.css}"><script defer th:src="@{/app.js}"></script></head><body><header th:replace="~{fragments :: header}"></header><main>
+<div class="section-heading">
+  <div><span class="badge" th:text="${'Nalog #'+o.id+' · '+@ui.label(o.status)}"></span><h1 th:text="${o.subject}"></h1></div>
+  <a th:if="${reception}" th:href="@{/print/order/{id}(id=${o.id})}" target="_blank">Štampaj nalog</a>
+</div>
+<p th:if="${!#strings.isEmpty(o.contact)}" th:text="${o.contact}"></p>
+<div class="toolbar"><a th:if="${step.target!=null}" class="button" th:href="${'#'+step.target}" th:text="${step.label}"></a>
+  <strong th:if="${step.target==null}" th:text="${step.label}"></strong>
+  <span th:if="${assignedName!=null}" th:text="${'Majstor · '+assignedName}"></span>
+</div>
+<details class="panel" th:if="${!#strings.isEmpty(o.note)}"><summary>Napomena sa naloga</summary><p th:text="${o.note}"></p>
+</details>
+<details id="assignment" class="panel" th:unless="${o.storage_only}"><summary>Odgovorni majstor</summary><p th:text="${assignedName == null ? 'Posao još nije dodeljen.' : 'Dodeljeno: ' + assignedName}"></p>
+<form th:if="${reception and (o.status == 'WAITING' or o.status == 'PAUSED')}" method="post" th:action="@{/orders/{id}/assign(id=${o.id})}"><input type="hidden" name="version" th:value="${o.version}">
+<label>Dodeli ili promeni majstora<select name="mechanic" required><option value="">Izaberite…</option><option th:each="x : ${mechanics}" th:value="${x.id}" th:selected="${o.mechanic_id == x.id}" th:text="${x.display_name}"></option></select></label><button>Sačuvaj dodelu</button>
+</form>
+<form id="dispatch" th:if="${reception and o.status == 'WAITING' and !o.dispatched and o.mechanic_id != null and unfinishedCount > 0}" method="post" th:action="@{/orders/{id}/dispatch(id=${o.id})}"><input type="hidden" name="version" th:value="${o.version}"><button>Predaj majstoru</button>
+</form><p th:if="${!canWork}" class="muted">Za rad na ovom nalogu obratite se prijemu radi dodele.</p>
+</details>
+<div th:if="${o.status!='HANDED' and o.status!='CANCELLED'}">
+<details class="panel" id="workflow"><summary th:text="${o.storage_only ? 'Skladišna obrada' : 'Tok posla'}"></summary>
+<form method="post" th:if="${canWork and (o.status != 'READY' or reception)}" th:action="@{/orders/{id}/state(id=${o.id})}" ><input type="hidden" name="version" th:value="${o.version}">
+<div class="form-grid">
+<label>Sledeće stanje<select name="next" required><option value="">Izaberite radnju…</option><option th:if="${!o.storage_only and ((o.status == 'WAITING' and o.dispatched) or o.status == 'PAUSED' or (o.status == 'READY' and reception and (o.bill_id == null or owner)))}" value="WORKING" th:selected="${step.state=='WORKING'}">Započni / nastavi rad</option><option th:if="${(o.storage_only or goodsOnly) and o.status == 'READY' and reception and (o.bill_id == null or owner)}" value="WAITING">Vrati u obradu na prijemu</option><option th:if="${o.status == 'WORKING'}" value="PAUSED">Pauziraj posao</option><option th:if="${(o.status == 'WAITING' or o.status == 'WORKING' or o.status == 'PAUSED') and unfinishedCount == 0 and pendingCount == 0 and hasCompletedWork}" value="READY" th:selected="${step.state=='READY'}">Označi kao spremno</option></select></label>
+<label th:unless="${o.storage_only}">Radno mesto<select name="bay" ><option value="">—</option><option th:each="x : ${bays}" th:value="${x.id}" th:selected="${o.bay_id != null ? o.bay_id == x.id : (assignment != null and assignment.bay_id == x.id)}" th:text="${x.name}"></option></select></label>
+<label th:unless="${o.storage_only}">Odgovorni majstor<select name="mechanic" ><option value="">—</option><option th:each="x : ${mechanics}" th:if="${reception or o.mechanic_id == x.id}" th:value="${x.id}" th:selected="${o.mechanic_id != null ? o.mechanic_id == x.id : (assignment != null and assignment.mechanic_id == x.id)}" th:text="${x.display_name}"></option></select></label>
+<label>Razlog / sledeći korak<input name="reason" type="text" ></label></div>
+<label class="check" th:if="${o.status == 'WORKING' and o.bay_id!=null}"><input type="checkbox" name="keepBay">Pri pauzi vozilo ostaje na radnom mestu</label><button>Potvrdi stanje</button>
+</form>
+<details th:if="${canWork}"><summary>Napomena o poslu</summary>
+<form method="post" th:action="@{/orders/{id}/note(id=${o.id})}" ><input type="hidden" name="version" th:value="${o.version}">
+<label>Napomena, razlog ili zapis obaveštavanja<input name="note" type="text" required th:value="${o.note}"></label>
+<label th:if="${reception}">Prioritet (veći broj je prvi)<input name="priority" type="number" required th:value="${o.priority}" step="1" min="0" ></label><input th:unless="${reception}" type="hidden" name="priority" th:value="${o.priority}"><button>Zabeleži</button>
+</form>
+</details>
+</details></div>
+<details id="items" class="panel" th:if="${!o.storage_only or !#lists.isEmpty(items)}" th:attr="open=${o.status=='WORKING' or pendingCount>0 ? 'open' : null}"><summary th:text="${o.storage_only ? 'Stavke čuvanja' : 'Usluge, roba i odobrenja'}"></summary>
+<p th:if="${reception and !#lists.isEmpty(items)}" th:text="${'Dogovorene stavke pre popusta: '+agreedTotal+' RSD'+(pendingCount>0 ? ' · Predloženi dodatni radovi: '+proposedTotal+' RSD' : '')}"></p>
+<div class="table-wrap"><table><thead><tr><th>Usluga ili roba</th><th>Količina</th><th>Cena</th><th>Stanje</th><th>Akcija</th></tr></thead><tbody><tr th:each="i : ${items}"><td th:text="${i.description}"></td><td th:text="${i.quantity+' '+i.unit}"></td><td th:text="${i.price}"></td><td><span th:text="${@ui.label(i.approval)}"></span><small th:text="${i.product_id!=null ? (i.done ? 'Izdato' : (i.approval=='REJECTED' ? 'Vraćeno' : (o.status=='CANCELLED' ? 'Rezervacija oslobođena' : 'Rezervisano'))) : (i.done ? 'Izvršeno' : 'Nije izvršeno')}"></small></td><td>
+<th:block th:if="${i.product_id!=null and canWork and i.approval=='APPROVED' and o.status!='READY' and o.status!='HANDED' and o.status!='CANCELLED' and (o.bill_id==null or o.bill_needs_revision)}">
+<form th:unless="${i.done}" method="post" th:action="@{/orders/{id}/stock/issue(id=${o.id})}" data-confirm="Potvrđujete fizičko izdavanje robe?"><input type="hidden" name="version" th:value="${o.version}"><input type="hidden" name="item" th:value="${i.id}"><button>Izdaj robu</button></form>
+<form th:if="${reception and i.done}" method="post" th:action="@{/orders/{id}/stock/return(id=${o.id})}" data-confirm="Da li je cela stavka fizički vraćena na lager?"><input type="hidden" name="version" th:value="${o.version}"><input type="hidden" name="item" th:value="${i.id}"><label>Razlog povrata<input name="reason" maxlength="250" required></label><button>Vrati robu</button></form>
+</th:block>
+<form method="post" th:action="@{/orders/{id}/item(id=${o.id})}" th:if="${(i.product_id==null or (reception and i.approval=='APPROVED')) and (o.bill_id==null or o.bill_needs_revision) and o.status!='READY' and o.status!='HANDED' and o.status!='CANCELLED' and !i.done and canWork and (reception or (i.approval == 'APPROVED' and o.status == 'WORKING'))}"><input type="hidden" name="version" th:value="${o.version}"><input type="hidden" name="item" th:value="${i.id}"><select name="action"><option th:if="${i.product_id==null and i.approval == 'APPROVED' and o.status == 'WORKING'}" value="done">Izvršeno</option><option th:if="${reception and i.approval == 'PENDING'}" value="approve">Odobri</option><option th:if="${reception and i.approval == 'PENDING'}" value="reject">Odbij</option><option th:if="${reception}" value="remove">Ukloni neizvršeno</option></select><input name="reason" placeholder="Ko, kanal, razlog"><button>Potvrdi</button>
+</form></td></tr></tbody></table></div>
+<div th:if="${!o.storage_only and canWork and (o.bill_id==null or o.bill_needs_revision) and o.status!='READY' and o.status!='HANDED' and o.status!='CANCELLED'}">
+<p th:if="${reception}"><a th:href="@{/stock(order=${o.id})}">Rezerviši gume ili materijal sa lagera</a></p>
+<details id="add-service"><summary>Dodaj uslugu ili predloži dodatni rad</summary>
+<form method="post" th:action="@{/orders/{id}/items(id=${o.id})}" ><input type="hidden" name="version" th:value="${o.version}">
+<label>Usluga<select name="service" required><option value="">Izaberite…</option><option th:each="x : ${services}" th:value="${x.id}" th:text="${x.name}"></option></select></label>
+<label>Količina<input name="quantity" type="number" required value="1" step="0.01" min="0" ></label>
+<label class="check"><input type="checkbox" name="extra">Dodatni rad — traži odobrenje mušterije</label><button>Dodaj stavku</button>
+</form>
+</details>
+<div th:if="${reception}">
+<details><summary>Dodaj paket usluga</summary>
+<form method="post" th:action="@{/orders/{id}/package(id=${o.id})}" ><input type="hidden" name="version" th:value="${o.version}">
+<label>Paket<select name="package" required><option value="">Izaberite…</option><option th:each="x : ${packages}" th:value="${x.id}" th:text="${x.name}"></option></select></label><button>Dodaj paket</button>
+</form>
+</details></div></div>
+</details>
+<details class="panel" th:if="${o.customer_id!=null or plannedIssue!=null or !#lists.isEmpty(movements)}"><summary>Gume povezane sa posetom</summary>
+<p th:if="${plannedIssue != null}" th:text="${'Komplet iz termina: ' + plannedIssue.label + (plannedIssue.issued ? ' · izdat na ovom nalogu' : (o.status=='HANDED' ? ' · nema evidentiranog izdavanja pri predaji' : (o.status=='CANCELLED' ? ' · otkazan nalog' : ' · potrebno izdavanje pre predaje')))}"></p><div th:each="x : ${sets}" th:if="${x.locations!=null}"><strong th:text="${x.label}"></strong><span th:text="${' · '+x.locations}"></span></div><p class="muted">Evidentirajte samo stvarno izvršeno kretanje. Komplet mora pripadati kupcu na nalogu.</p>
+<div th:if="${canWork and o.customer_id!=null and o.status!='HANDED' and o.status!='CANCELLED'}">
+<details id="movement"><summary>Prijem, premeštanje, izdavanje ili zamena</summary>
+<form method="post" data-storage th:action="@{/orders/{id}/storage(id=${o.id})}" data-confirm="Potvrdite stvarno kretanje izabranih kompleta."><input type="hidden" name="requestKey" th:value="${@ui.uuid()}">
+<div class="form-grid">
+<label>Radnja<select name="action"><option th:if="${reception and o.status!='READY' and (o.bill_id==null or o.bill_needs_revision)}" value="RECEIVE">Primi na čuvanje</option><option value="MOVE">Premesti</option><option value="ISSUE" th:selected="${step.target=='movement' and plannedIssue!=null}">Izdaj komplet</option><option th:if="${reception and o.status!='READY' and (o.bill_id==null or o.bill_needs_revision)}" value="RENEW">Produži čuvanje</option><option th:if="${reception and o.status!='READY' and (o.bill_id==null or o.bill_needs_revision)}" value="EXCHANGE">Sezonska zamena dva kompleta</option></select></label>
+<label>Komplet (kod zamene izlazni)<select name="set" required><option value="">Izaberite…</option><option th:each="x : ${sets}" th:value="${x.id}" th:selected="${plannedIssue!=null and plannedIssue.set_id==x.id}" th:attr="data-quantity=${x.quantity},data-allocation=${x.allocation}" th:text="${x.label+' · '+x.quantity+' kom'+(x.registration==null ? '' : ' · '+x.registration)}"></option></select></label>
+<label data-storage-for="EXCHANGE">Ulazni komplet kod zamene<select name="incoming" ><option value="">—</option><option th:each="x : ${sets}" th:value="${x.id}" th:attr="data-quantity=${x.quantity}" th:text="${x.label+' · '+x.quantity+' kom'+(x.registration==null ? '' : ' · '+x.registration)}"></option></select></label>
+<label data-storage-for="RECEIVE MOVE EXCHANGE">Prva lokacija<select name="location" ><option value="">—</option><option th:each="x : ${locations}" th:value="${x.id}" th:attr="data-location-name=${x.name},data-capacity=${x.capacity},data-occupied=${x.occupied}" th:text="${x.name+' · slobodno '+(x.capacity-x.occupied)+' / '+x.capacity}"></option></select></label>
+<label data-storage-for="RECEIVE MOVE EXCHANGE">Broj guma na prvoj lokaciji<input name="primaryQuantity" type="number" min="1" max="12" step="1" placeholder="Automatski preostale gume"><small data-primary-hint>Upišite broj ili ostavite prazno za automatski obračun.</small></label>
+<p data-storage-for="MOVE EXCHANGE" class="muted">Pri potvrdi se uzimaju u obzir mesta koja će izabrani komplet osloboditi.</p>
+<div data-storage-for="RECEIVE MOVE EXCHANGE"><details data-placement><summary>Raspodeli komplet na više lokacija</summary>
+<p>Za svaku dodatnu lokaciju unesite broj guma. Na prvoj je ostatak kompleta. Ako unesete broj za prvu, zbir mora odgovarati broju guma u kompletu. Kod premeštanja unesite novu raspodelu celog kompleta.</p>
+<div th:each="i : ${#numbers.sequence(1,11)}" class="form-grid" data-placement-row>
+<label>Dodatna lokacija<select th:name="${'extraLocation'+i}"><option value="">—</option><option th:each="x : ${locations}" th:value="${x.id}" th:attr="data-location-name=${x.name},data-capacity=${x.capacity},data-occupied=${x.occupied}" th:text="${x.name+' · slobodno '+(x.capacity-x.occupied)+' / '+x.capacity}"></option></select></label>
+<label>Broj guma<input type="number" min="1" max="12" step="1" th:name="${'extraQuantity'+i}"></label>
+</div><button type="button" class="secondary" data-add-location hidden>Dodaj lokaciju</button></details></div>
+<label data-storage-for="RECEIVE RENEW EXCHANGE">Dogovoreni rok čuvanja<input name="due" type="date" ></label>
+<label data-storage-for="RECEIVE RENEW EXCHANGE">Cena perioda RSD<input name="price" type="number" th:value="${storagePrice}" step="0.01" min="0" ></label>
+<label>Stanje / razlog / ime primaoca<input name="note" type="text" required ></label>
+<label data-storage-for="EXCHANGE">Primalac kod povezane zamene<input name="recipient" type="text" ></label></div><button>Potvrdi kretanje</button>
+</form>
+</details><a th:if="${reception}" th:href="@{/storage}">Registruj novi komplet</a></div><table th:unless="${#lists.isEmpty(movements)}"><thead><tr><th>Komplet</th><th>Radnja</th><th>Lokacije</th><th>Napomena</th><th>Potvrda</th></tr></thead><tbody><tr th:each="v : ${movements}"><td th:text="${v.label}"></td><td th:text="${v.kind}"></td><td th:text="${v.locations}"></td><td th:text="${v.note}"></td><td><a th:href="@{/print/movement/{id}(id=${v.id})}" target="_blank">Štampaj</a></td></tr></tbody></table>
+</details>
+<details id="finance" class="panel" th:if="${reception}" th:attr="open=${o.status=='READY' or #fields.hasAnyErrors() ? 'open' : null}" th:object="${paymentForm}"><summary>Obračun i naplata</summary>
+<p th:if="${o.bill_needs_revision}">Rad je ponovo otvoren. Po završetku vlasnik zaključuje novi obračun.</p>
+<div class="metrics"><article><small>Obračun</small><strong th:text="${o.total+' RSD'}"></strong></article><article><small>Neto uplaćeno</small><strong th:text="${o.paid+' RSD'}"></strong></article><article><small>Dug / negativno: za povraćaj</small><strong th:text="${o.due+' RSD'}"></strong></article></div>
+<details id="bill" th:attr="open=${step.target=='bill' ? 'open' : null}" th:if="${(o.status=='READY' or o.status=='HANDED') and (o.bill_id==null or owner)}"><summary>Zaključi obračun / koriguj zaključeni</summary>
+<form method="post" th:action="@{/orders/{id}/bill(id=${o.id})}" data-confirm="Zaključiti novu verziju obračuna?"><input type="hidden" name="version" th:value="${o.version}"><input th:unless="${owner}" type="hidden" name="discount" value="0">
+<label th:if="${owner}">Popust RSD<input name="discount" type="number" required value="0" step="0.01" min="0" ></label>
+<label>Razlog popusta ili korekcije<input name="reason" type="text" ></label>
+<div th:if="${owner and o.bill_id!=null}">
+<label>Novi ukupan iznos za korekciju<input name="correctedTotal" type="number" step="0.01" min="0" ></label></div><button>Zaključi</button>
+</form>
+</details>
+<details id="payment" th:attr="open=${step.target=='payment' or #fields.hasAnyErrors() ? 'open' : null}" th:if="${o.bill_id!=null and !o.bill_needs_revision}"><summary>Evidentiraj izvršenu uplatu</summary>
+<form method="post" th:action="@{/orders/{id}/pay(id=${o.id})}" data-confirm="Potvrđujete da je uplata stvarno primljena?"><input type="hidden" th:field="*{requestKey}"><input type="hidden" name="version" th:value="${o.version}"><small th:if="${#fields.hasErrors('version')}" th:errors="*{version}" role="alert"></small><small th:if="${#fields.hasErrors('requestKey')}" th:errors="*{requestKey}" role="alert"></small>
+<label>Iznos RSD<input th:field="*{amount}" type="number" required step="0.01" min="0.01"><small th:if="${#fields.hasErrors('amount')}" th:errors="*{amount}" role="alert"></small></label>
+<label>Način<select th:field="*{method}"><option value="CASH">Gotovina</option><option value="CARD">Kartica</option><option value="TRANSFER">Prenos na račun (primljeno)</option></select><small th:if="${#fields.hasErrors('method')}" th:errors="*{method}" role="alert"></small></label><button>Evidentiraj uplatu</button>
+</form>
+</details><table th:unless="${#lists.isEmpty(payments)}"><thead><tr><th>Datum</th><th>Vrsta</th><th>Iznos</th><th>Način</th><th>Korekcija</th></tr></thead><tbody><tr th:each="p : ${payments}"><td th:text="${@ui.date(p.created_at)}"></td><td th:text="${@ui.label(p.kind)}"></td><td th:text="${p.amount}"></td><td th:text="${@ui.label(p.method)}"></td><td>
+<details th:if="${owner and p.kind=='PAYMENT'}"><summary>Storno / povraćaj</summary>
+<form method="post" th:action="@{/orders/{id}/reverse(id=${o.id})}" data-confirm="Potvrditi finansijsku korekciju?"><input type="hidden" name="requestKey" th:value="${@ui.uuid()}"><input type="hidden" name="version" th:value="${o.version}"><input type="hidden" name="payment" th:value="${p.id}"><select name="kind"><option value="VOID">Storno pogrešnog zapisa</option><option value="REFUND">Stvarni povraćaj novca</option></select>
+<label>Iznos<input name="amount" type="number" required step="0.01" min="0" ></label>
+<label>Razlog<input name="reason" type="text" required ></label><button>Potvrdi korekciju</button>
+</form>
+</details></td></tr></tbody></table><p th:each="b : ${bills}"><a th:href="@{/print/bill/{id}(id=${b.id})}" target="_blank" th:text="${'Obračun v'+b.revision+' · '+b.total+' RSD — štampa'}"></a></p>
+</details>
+<details class="panel" id="handover" th:if="${reception and (owner or o.due==0) and o.status=='READY' and o.bill_id!=null and !o.bill_needs_revision and (plannedIssue==null or plannedIssue.issued)}" th:attr="open=${step.target=='handover' ? 'open' : null}"><summary>Predaja</summary>
+<form method="post" th:action="@{/orders/{id}/hand(id=${o.id})}" data-confirm="Potvrđujete da je posao završen i predmet predat?"><input type="hidden" name="version" th:value="${o.version}">
+<label>Ime osobe kojoj predajete<input name="recipient" type="text" required ></label>
+<label th:if="${owner and o.due!=0}">Razlog odloženog plaćanja / povraćaja (vlasnik)<input name="reason" type="text" ></label><button>Potvrdi predaju</button>
+</form>
+</details>
+<details id="cancel" class="panel" th:if="${reception and (o.status=='WAITING' or o.status=='WORKING' or o.status=='PAUSED' or o.status=='READY')}" th:with="canCancel=${o.bill_id==null and #lists.isEmpty(movements) and #lists.isEmpty(items.?[done == true])}">
+<summary>Otkaži nalog</summary>
+<p th:if="${canCancel}">Otkazivanje zatvara nalog i oslobađa povezani termin. Nalog ostaje u istoriji.</p>
+<p th:unless="${canCancel}">Na nalogu su već evidentirani izvršeni radovi, skladišno kretanje ili obračun. Završite posetu kroz obračun.</p>
+<form th:if="${canCancel}" method="post" th:action="@{/orders/{id}/state(id=${o.id})}" data-confirm="Otkazati ovaj nalog?">
+<input type="hidden" name="version" th:value="${o.version}"><input type="hidden" name="next" value="CANCELLED">
+<label>Razlog otkazivanja<input name="reason" type="text" maxlength="1000" required></label>
+<button class="danger">Potvrdi otkazivanje</button></form></details>
+<details class="panel" id="history"><summary>Istorija događaja</summary><ol class="timeline"><li th:each="h : ${history}"><strong th:text="${h.action}"></strong><span th:text="${h.detail}"></span><small th:text="${@ui.date(h.created_at)+' · '+h.actor}"></small></li></ol>
+</details>
+</main>
+</body>
+</html>
